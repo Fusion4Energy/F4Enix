@@ -1,8 +1,8 @@
 from math import sqrt
+
 import pandas as pd
 from scipy.special import erfinv
 from scipy.stats import norm
-import numpy as np
 
 
 def compute_uf(
