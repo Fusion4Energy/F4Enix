@@ -114,6 +114,8 @@ def compute_uf(
         s_rand = s_rand_dict[key]
         P = (confidence_target * (s_sys + s_rand) - s_sys) / s_rand
         n_two = sqrt(2) * erfinv(P)  # P = erf(n/sqrt(2)), two-sided
+        # this is equivalent to \Phi(n)=1/2 * (1 + erf(n/sqrt(2)))
+        # since scipy uses a normal pdf with mean 0 and std=1
         n_one = norm.ppf(P)  # P = Phi(n), one-sided
         rows.append(
             {
