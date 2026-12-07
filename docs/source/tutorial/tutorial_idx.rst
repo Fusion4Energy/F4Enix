@@ -11,3 +11,4 @@ different F4Enix capabilities the user is referred to :ref:`prepro_jupyters`.
 
     mcnp/tutorial
     d1suned/d1suned_tutorial
+    qa/qa
