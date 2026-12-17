@@ -798,7 +798,7 @@ class Material:
         pd.DataFrame
             DataFrame indexed by (Material, Element, Isotope) with columns for
             atom fraction, mass fraction, element atom fraction, and element
-            mass fraction.
+            mass fraction. Each isotope row includes the totals for its element.
         """
         lm = get_default_libmanager()
         material_atom = self.switch_fraction("atom", lm, inplace=False)
@@ -811,14 +811,9 @@ class Material:
         df["Material"] = self.name
         df["Atom Fraction"] = df_a["Zaid Fraction"] / df_a["Zaid Fraction"].sum()
         df["Mass Fraction"] = df_m["Zaid Fraction"] / df_m["Zaid Fraction"].sum()
-        df["Element Mass Fraction"] = (
-            df_m["Elem Fraction"]
-            / df_m.groupby("Element")["Elem Fraction"].mean().sum()
-        )  # normalize the elemental fractions
-        df["Element Atom Fraction"] = (
-            df_a["Zaid Fraction"]
-            / df_a.groupby("Element")["Zaid Fraction"].mean().sum()
-        )  # normalize the elemental fractions
+        df[["Element Mass Fraction", "Element Atom Fraction"]] = df.groupby("Element")[
+            ["Mass Fraction", "Atom Fraction"]
+        ].transform("sum")
 
         df.set_index(["Material", "Element", "Isotope"], inplace=True)
 
@@ -1031,13 +1026,15 @@ class MatCardsList(Sequence[Material]):
         self.matdic = self._compute_dic()
 
     def extend(self, materials: list[Material]) -> None:
+        """Add only the first occurrence of each new material name, ignoring case."""
         if type(materials) is not list:
             raise TypeError("'materials' should be a list of materials")
-        # manually extend to be sure there are no duplicates
-        for material in materials:
-            if material.name.upper() not in self.matdic.keys():
-                self.materials.append(material)
         self.matdic = self._compute_dic()
+        for material in materials:
+            key = material.name.upper()
+            if key not in self.matdic:
+                self.materials.append(material)
+                self.matdic[key] = material
 
     def remove(self, item: Material) -> None:
         self.materials.remove(item)  # TODO this should get the key instead

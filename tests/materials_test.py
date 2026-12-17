@@ -296,6 +296,11 @@ M1
             )
 
         assert len(df) == 4
+        for _, isotopes in df.groupby("Element"):
+            for kind in ("Atom", "Mass"):
+                expected = isotopes[f"{kind} Fraction"].sum()
+                for fraction in isotopes[f"Element {kind} Fraction"]:
+                    assert fraction == pytest.approx(expected)
 
     def test_to_text(self):
         libman = LibManager()
@@ -349,6 +354,15 @@ class TestMatCardList:
     with as_file(resources.joinpath("activation.i")) as inp:
         activation_matcard1 = MatCardsList.from_input(inp)
         activation_matcard2 = Input.from_input(inp).mat_section
+
+    def test_extend_duplicate_names(self):
+        original = Material("M1", [])
+        first = Material("M2", [])
+        cards = MatCardsList([original])
+        cards.extend([Material("m1", []), first, Material("m2", [])])
+        assert len(cards) == 2
+        assert cards["m1"] is original
+        assert cards["m2"] is first
 
     def test_frominput(self):
         """
