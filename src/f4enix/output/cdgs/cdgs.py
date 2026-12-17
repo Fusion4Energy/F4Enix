@@ -76,7 +76,9 @@ class CDGS:
         # caller's mesh
         self.mesh: pv.StructuredGrid = mesh.copy()
         self.mesh_type: CDGS_MESH_TYPE = CDGS_MESH_TYPE.RECTANGULAR
-        self.voxel_vol: float = np.min(np.abs(mesh.compute_cell_sizes()["Volume"]))
+        self._voxel_volumes = np.abs(np.asarray(mesh.compute_cell_sizes()["Volume"]))
+        # Keep the scalar used by callers working with regular grids.
+        self.voxel_vol: float = np.min(self._voxel_volumes)
 
         self.energy_type: CDGS_ENERGY_TYPE = energy_type
 
@@ -159,7 +161,7 @@ class CDGS:
         for isotope, vals in self.isotopes.items():
             values = (
                 self.mesh.cell_data[f"{isotope}{ACTIVITY_TAG}"]  # Bq/m3
-                * self.voxel_vol  # m3
+                * self._voxel_volumes  # m3
                 * np.sum(self.isotopes[isotope]["intensities"])  # photons/decay
             )  # photons/s
             self.mesh.cell_data[f"{isotope}{INTENSITY_TAG}"] = values
@@ -265,9 +267,7 @@ class CDGS:
     def get_total_intensity(self, isotope: str) -> float:
         """Get the total intensity (photons/s) of the specified isotope in the mesh
         or of all isotopes together if "all" is specified.
-        The total intensity is calculated as the sum of the specific activities in the
-        mesh multiplied by the voxel volume and the sum of the gamma line
-        intensities for the isotope.
+        Each specific activity is weighted by its voxel's volume before summing.
 
         Parameters
         ----------
@@ -280,20 +280,12 @@ class CDGS:
             The total intensity (photons/s) of the specified isotope in the mesh.
         """
         if isotope == "all":
-            return np.sum(
-                [
-                    np.sum(self.mesh.cell_data[f"{iso}{ACTIVITY_TAG}"])
-                    * self.voxel_vol
-                    * np.sum(self.isotopes[iso]["intensities"])
-                    for iso in self.isotopes
-                ]
-            )
+            return sum(self.get_total_intensity(iso) for iso in self.isotopes)
         if isotope not in self.isotopes:
             raise ValueError(f"Isotope {isotope} not found in the CDGS object.")
-        return (
-            np.sum(self.mesh.cell_data[f"{isotope}{ACTIVITY_TAG}"])
-            * self.voxel_vol
-            * np.sum(self.isotopes[isotope]["intensities"])
+        activity = self.mesh.cell_data[f"{isotope}{ACTIVITY_TAG}"]
+        return np.dot(activity, self._voxel_volumes) * np.sum(
+            self.isotopes[isotope]["intensities"]
         )
 
     @classmethod
@@ -492,7 +484,6 @@ energy_type {self.energy_type.value}
             tot_intensity = self.mesh.cell_data[f"{isotope}{INTENSITY_TAG}"]  # ph/s
 
         tot_intensity = np.asarray(tot_intensity)
-        voxel_vol_cm3 = self.voxel_vol * M_TO_CM**3  # MCNP works in cm
         voxel_ids = self._get_voxel_ids()
         active_idx = np.flatnonzero(tot_intensity > 0)
         # readers (e.g. f4enix Meshtal) expect the elements sorted by id
@@ -509,6 +500,7 @@ energy_type {self.energy_type.value}
             for i, val, voxel_intensities in zip(chunk, vals, intensities):
                 # printing element id, element emission intensity, element volume,
                 # number of active cells under mesh element (assumed to be 1)
+                voxel_vol_cm3 = self._voxel_volumes[i] * M_TO_CM**3
                 f.write(f"{voxel_ids[i]} {val:.5e} {voxel_vol_cm3:.5e} 1\n")
                 # Cell ID, volume fraction, intensity (ph/s).
                 f.write(f"0 1.0 {val:.5e}\n")  # All homogenous

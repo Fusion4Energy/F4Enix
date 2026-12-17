@@ -350,6 +350,23 @@ class TestCDGS:
         CDGS(mesh)
         assert list(mesh.array_names) == names
 
+    def test_nonuniform_voxel_volumes(self):
+        mesh = pv.StructuredGrid(
+            *np.meshgrid([0.0, 1.0, 3.0], [0.0, 1.0], [0.0, 1.0], indexing="ij")
+        )
+        mesh.cell_data[f"N16{ACTIVITY_TAG}"] = [1.0, 3.0]
+        mesh.cell_data[f"N16{ATOM_DENSITY_TAG}"] = [1.0, 3.0]
+        cdgs = CDGS(mesh)
+        emission = cdgs.isotopes["N16"]["intensities"].sum()
+        for isotope in ("N16", "all"):
+            assert cdgs.get_total_intensity(isotope) == pytest.approx(7 * emission)
+            stream = io.StringIO()
+            cdgs._write_values(stream, isotope)
+            lines = stream.getvalue().splitlines()
+            second = lines[len(lines) // 2].split()
+            assert float(second[1]) == pytest.approx(6 * emission, rel=1e-5)
+            assert float(second[2]) == pytest.approx(2e6)
+
     def test_init_no_isotopes(self):
         x = np.arange(3, dtype=float)
         mesh = pv.StructuredGrid(*np.meshgrid(x, x, x, indexing="ij"))
