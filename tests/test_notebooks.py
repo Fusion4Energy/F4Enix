@@ -6,7 +6,6 @@ import pytest
 from nbclient.exceptions import CellExecutionError
 from nbconvert.preprocessors import ExecutePreprocessor
 
-
 WINDOWS_ACCESS_ERROR = {"meshtal.ipynb", "tutorial.ipynb", "cdgs.ipynb"}
 
 
