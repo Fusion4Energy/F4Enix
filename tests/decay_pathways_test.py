@@ -21,6 +21,9 @@ class TestPathwayLibrary:
 
         df = plib.get_pathways(dose=99)
         assert len(df) == 247
+        observations = plib.filter_pathways(dose=99).reset_index()
+        matched = df.reset_index().merge(observations, how="left", indicator=True)
+        assert (matched["_merge"] == "both").all()
 
         # temporary fix since this will be changed soon with new data
         # df3 = plib.get_pathways(dose=99)

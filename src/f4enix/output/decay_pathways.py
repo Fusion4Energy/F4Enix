@@ -102,8 +102,8 @@ class PathwayLibrary:
     ) -> pd.DataFrame:
         """Get an ordered datafrme that contains only the pathways that contribute
         to the requested dose, for the requested materials, spectra and cooling times.
-        When a pathway is important for more than one material, the maximum dose
-        reported in the table will refer to the material with the highest dose.
+        Each row reports the cooling time and isotope dose from the first
+        observation with the highest pathway dose contribution.
 
         Parameters
         ----------
@@ -137,22 +137,14 @@ class PathwayLibrary:
             materials=materials,
             cooling_times=cooling_times,
         )
-        # retain only the maximum dose for each pathway
+        df = df.reset_index()
+        keys = ["element", "isotope", "pathway"]
+        peak = df.groupby(keys)["pathway % dose"].idxmax()
         dfmax = (
-            df.reset_index()
-            .groupby(
-                [
-                    "element",
-                    "isotope",
-                    "pathway",
-                ]
-            )
-            .max()
+            df.loc[peak]
+            .set_index(keys)
+            .drop(columns=["Dose threshold", "Material", "Spectrum", "Scenario"])
         )
-        del dfmax["Dose threshold"]
-        del dfmax["Material"]
-        del dfmax["Spectrum"]
-        del dfmax["Scenario"]
         _sort_df_byzaidnum(dfmax)
 
         return dfmax
