@@ -25,6 +25,14 @@ PKG_RESOURCES = files(pkg_res)
 
 
 class TestIrradiationFile:
+    def test_write_without_comment(self, tmp_path):
+        irradiation = Irradiation(Nuclide(24051), "2.896e-07", ["5.982e+00"])
+        irrfile = IrradiationFile(1, [irradiation])
+        irrfile.write(tmp_path)
+        loaded = IrradiationFile.from_text(tmp_path / irrfile.name)
+        assert loaded.irr_schedules == [irradiation]
+        assert not loaded.irr_schedules[0].comment
+
     @pytest.mark.parametrize("file", ["irr_test", "irr_test2"])
     def test_fromtext(self, file):
         """
