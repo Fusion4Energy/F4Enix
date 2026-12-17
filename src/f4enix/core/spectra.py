@@ -45,20 +45,23 @@ class Spectra:
         Raises
         ------
         ValueError
-            If the spectra values are not normalized to 1
+            If the sum is not finite and positive. Other unnormalized spectra
+            are normalized automatically.
         ValueError
             If the spectra values length does not match the energy bins length minus 1
         """
         if name is None:
             name = "Unnamed_Spectra"
 
-        # Spectra must be normalized to 1
-        if not np.isclose(np.sum(spectra_values), 1.0, atol=5e-3):
+        total = np.sum(spectra_values)
+        if not np.isfinite(total) or total <= 0:
+            raise ValueError("Spectrum must have a finite, positive sum.")
+        if not np.isclose(total, 1.0, atol=5e-3):
             logging.warning(
-                f"Spectra values must be normalized to 1. Current sum: {np.sum(spectra_values)}"
+                f"Spectra values must be normalized to 1. Current sum: {total}"
                 " Normalizing automatically."
             )
-            spectra_values = spectra_values / np.sum(spectra_values)
+            spectra_values = spectra_values / total
 
         if not len(ebins) - 1 == len(spectra_values):
             raise ValueError(
@@ -179,22 +182,11 @@ END
         """
         outfile = Path(outdir, f"arb_flux_{self.name}.txt")
         with open(outfile, "w") as f:
-            # first write the energies in formatted columns of 6
-            for i, e in enumerate(np.flip(self.ebins)):
-                f.write(f"{e:.6e} ")
-                if (i + 1) % 6 == 0:
-                    f.write("\n")
-            # if there is no new line at the end, add it
-            if (i + 1) % 6 != 0:
-                f.write("\n")
-            # then write the flux values in formatted columns of 6
-            for i, flux in enumerate(np.flip(self.spectra_values)):
-                f.write(f"{flux:.6e} ")
-                if (i + 1) % 6 == 0:
-                    f.write("\n")
-            # if there is no new line at the end, add it
-            if (i + 1) % 6 != 0:
-                f.write("\n")
+            for values in (self.ebins, self.spectra_values):
+                descending = np.flip(values)
+                for start in range(0, len(values), 6):
+                    row = descending[start : start + 6]
+                    f.write("".join(f"{value:.6e} " for value in row) + "\n")
             f.write("1\n")  # must have a wall load, likely not used
             f.write(f"{self.name}\n")
 
@@ -219,28 +211,12 @@ END
         Spectra
             Spectra object read from the file.
         """
-        # Read and flatten all tokens (handles multi-column and single-column)
-        lines = []
         with open(file, "r") as f:
-            for line in f:
-                lines.append(line)
-
-        # the last non empty line should be the title
-        removal_counter = 0
-        for line in reversed(lines):
-            removal_counter += 1
-            if line.strip():
-                if len(line) > 1:
-                    title_line = line
-                    break
-
-        # replace eventual spaces in the title
-        title_line = title_line.strip().replace(" ", "_")
-
-        # now go for the tokens
-        tokens = []
-        for line in lines[:-removal_counter]:
-            tokens.extend(line.strip().split())
+            lines = [line.strip() for line in f if line.strip()]
+        if not lines:
+            raise SpectraParsingError(f"Empty flux file: {file}")
+        title_line = lines.pop().replace(" ", "_")
+        tokens = [token for line in lines for token in line.split()]
 
         n_bins = len(ebins) - 1
 
