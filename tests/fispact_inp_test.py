@@ -72,7 +72,9 @@ class TestFispactInp:
 
         # 12.5 kg at 2 g/cm³ occupies 0.00625 m³.
         by_volume = FispactInp()
-        by_volume.add_material(simple_material, style="fuel", volume=0.00625, density=2.0)
+        by_volume.add_material(
+            simple_material, style="fuel", volume=0.00625, density=2.0
+        )
         by_volume.save(file)
         with open(file) as f:
             assert f.read() == content
