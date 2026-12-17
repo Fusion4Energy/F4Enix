@@ -900,6 +900,10 @@ class TestD1S_Input:
         assert "DF14" in inp.other_data
         assert "DE14 0.01" in inp.other_data["DE14"].text
         assert "DF14 0.0485" in inp.other_data["DF14"].text
+        energies = [float(e) for e in inp.other_data["DE14"].text.split()[1:]]
+        factors = [float(f) for f in inp.other_data["DF14"].text.split()[1:]]
+        assert len(energies) == len(factors)
+        assert energies == sorted(set(energies))
 
     def test_column_format(self, tmp_path):
         with as_file(RESOURCES_INP.joinpath("column_format.i")) as FILE1:
