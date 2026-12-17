@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Iterator
 from copy import deepcopy
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -238,32 +239,28 @@ class IrradiationScenario:
 
         return cls(pulses=pulses, cooling_times=cooling_times, name=name)
 
+    def _pulse_blocks(self) -> Iterator[tuple[int, list[Pulse]]]:
+        """Keep repeated sequences distinct even when their multipliers match."""
+        remaining = self.pulses
+        while remaining:
+            multiplier, length = _scan_sequence(remaining)
+            yield multiplier, remaining[:length]
+            remaining = remaining[length * multiplier :]
+
     def get_collapsed_table(self) -> pd.DataFrame:
-        """Compile a dataframe with the irradiation sceario data. Pulses or sequences
-        of pulses that are repeated are collapsed into single entries with a multiplier."""
-
-        def get_record(pulse: Pulse, multiplier: int) -> dict:
-            record = {
-                "Time": f"{pulse.get_time(pulse.unit)} {pulse.unit.value}",
-                "Intensity": pulse.intensity,
-                "Repetition": multiplier,
-            }
-            return record
-
-        remaining_pulses = self.pulses
-        records = []
-        while len(remaining_pulses) > 0:
-            multiplier, len_sequence = _scan_sequence(remaining_pulses)
-            if multiplier > 1:
-                sequence = remaining_pulses[:len_sequence]
-                remaining_pulses = remaining_pulses[len_sequence * multiplier :]
-                for pulse in sequence:
-                    records.append(get_record(pulse, multiplier))
-            else:
-                records.append(get_record(remaining_pulses[0], multiplier=1))
-                remaining_pulses = remaining_pulses[1:]
-
-        return pd.DataFrame(records).set_index(["Repetition", "Time"])
+        """Collapse repeated pulse sequences into table entries with a multiplier."""
+        records = [
+            (
+                multiplier,
+                f"{pulse.get_time(pulse.unit)} {pulse.unit.value}",
+                pulse.intensity,
+            )
+            for multiplier, block in self._pulse_blocks()
+            for pulse in block
+        ]
+        return pd.DataFrame(
+            records, columns=["Repetition", "Time", "Intensity"]
+        ).set_index(["Repetition", "Time"])
 
     def to_ascii(self, path: PathLike) -> None:
         """Serialize the irradiation scenario to a human-readable ASCII file.
@@ -296,22 +293,15 @@ class IrradiationScenario:
 
         lines += ["IRRADIATION", "# time  unit  intensity"]
 
-        remaining = list(self.pulses)
-        while remaining:
-            mult, len_seq = _scan_sequence(remaining)
+        for mult, block in self._pulse_blocks():
+            indent = "    " if mult > 1 else "  "
             if mult > 1:
-                seq = remaining[:len_seq]
-                remaining = remaining[len_seq * mult :]
                 lines.append("  (")
-                for pulse in seq:
-                    t = pulse.get_time(pulse.unit)
-                    lines.append(f"    {t:g}  {pulse.unit.value}  {pulse.intensity:g}")
-                lines.append(f"  ) * {mult}")
-            else:
-                pulse = remaining[0]
-                remaining = remaining[1:]
+            for pulse in block:
                 t = pulse.get_time(pulse.unit)
-                lines.append(f"  {t:g}  {pulse.unit.value}  {pulse.intensity:g}")
+                lines.append(f"{indent}{t}  {pulse.unit.value}  {pulse.intensity}")
+            if mult > 1:
+                lines.append(f"  ) * {mult}")
 
         lines += ["", "COOLING", "# cumulative_time  unit  [label]"]
 
@@ -354,12 +344,14 @@ class IrradiationScenario:
         in_block = False
         block_pulses: list[Pulse] = []
 
-        for raw_line in raw_lines:
+        for line_number, raw_line in enumerate(raw_lines, 1):
             line = raw_line.split("#")[0].strip()
             if not line:
                 continue
 
             upper = line.upper()
+            if in_block and upper in {"IRRADIATION", "COOLING", "("}:
+                raise ValueError(f"Unclosed pulse block before line {line_number}")
 
             if upper.startswith("NAME"):
                 tokens = line.split(None, 1)
@@ -382,7 +374,9 @@ class IrradiationScenario:
                     continue
 
                 m = _PAT_ASCII_BLOCK_END.match(line)
-                if m and in_block:
+                if m:
+                    if not in_block:
+                        raise ValueError(f"Unexpected block end on line {line_number}")
                     n = int(m.group(1))
                     pulses.extend(block_pulses * n)
                     in_block = False
@@ -390,40 +384,30 @@ class IrradiationScenario:
                     continue
 
                 tokens = line.split()
-                if len(tokens) >= 3:
-                    pulse = _parse_ascii_pulse_line(tokens)
-                    if in_block:
-                        block_pulses.append(pulse)
-                    else:
-                        pulses.append(pulse)
+                if len(tokens) != 3:
+                    raise ValueError(f"Invalid irradiation pulse on line {line_number}")
+                pulse = _parse_ascii_pulse_line(tokens)
+                if in_block:
+                    block_pulses.append(pulse)
+                else:
+                    pulses.append(pulse)
 
             elif section == "COOLING":
                 tokens = line.split()
-                if len(tokens) >= 2:
-                    time_val = float(tokens[0])
-                    unit = TIME_UNITS(tokens[1])
-                    label = tokens[2] if len(tokens) >= 3 else f"{tokens[0]}{tokens[1]}"
-                    cooling_abs.append((time_val, unit))
-                    cooling_labels.append(label)
+                if len(tokens) < 2:
+                    raise ValueError(f"Invalid cooling time on line {line_number}")
+                time_val = float(tokens[0])
+                unit = TIME_UNITS(tokens[1])
+                label = " ".join(tokens[2:]) or f"{tokens[0]}{tokens[1]}"
+                cooling_abs.append((time_val, unit))
+                cooling_labels.append(label)
 
-        # Convert absolute cumulative cooling times to relative deltas
-        cooling_pulses: list[Pulse] = []
-        prev_sec = 0.0
-        for time_val, unit in cooling_abs:
-            abs_sec = time_val * TIME_UNITS_CONVERSION[unit]
-            rel_sec = abs_sec - prev_sec
-            prev_sec = abs_sec
-            cooling_pulses.append(
-                Pulse(time=rel_sec, intensity=0.0, unit=TIME_UNITS.SECOND)
-            )
+        if in_block:
+            raise ValueError("Unclosed pulse block at end of file")
 
-        scenario = cls(
-            pulses=pulses,
-            name=name,
-            cooling_times=cooling_pulses if cooling_pulses else None,
-        )
-
+        scenario = cls(pulses=pulses, name=name)
         if cooling_labels:
+            scenario.set_cooling_times(cooling_abs)
             scenario._cooling_labels = cooling_labels
 
         return scenario
@@ -457,18 +441,15 @@ class Nuclide:
         lib : str | None, optional
             library identifier, by default None
         """
-        if zaid:
-            self._zaid = int(zaid)
-            _, formula = get_default_libmanager().get_zaidname(str(self._zaid))
-            self._element = formula.split("-")[0].strip()
-            try:
-                self._isotope = int(formula.split("-")[1].strip())
-            except IndexError:  # natural zaid
-                self._isotope = 0
-        elif element and isotope:
-            self._element = element
-            self._isotope = int(isotope)
-            self._zaid = get_default_libmanager().get_zaidnum(f"{element}{isotope}")
+        if zaid is None:
+            if not element or isotope is None:
+                raise ValueError("Provide a ZAID or both element and isotope.")
+            zaid = get_default_libmanager().get_zaidnum(f"{element}{isotope}")
+        self._zaid = int(zaid)
+        _, formula = get_default_libmanager().get_zaidname(str(self._zaid))
+        symbol, _, mass = formula.partition("-")
+        self._element = symbol.strip()
+        self._isotope = int(mass) if mass else 0
 
         self.metastable = metastable
         self.IRS_active = IRS_active
@@ -496,7 +477,7 @@ class Nuclide:
         zaid_str = pieces[0]
 
         # check for metastable
-        if zaid_str.endswith("m"):
+        if zaid_str.endswith("m") and zaid_str[-2:-1].isdigit():
             zaid_str = zaid_str[:-1]
             metastable = True
         else:
@@ -651,10 +632,8 @@ class TCF_Computer:
         float | str
             The half-life in seconds or "STABLE" if the nuclide is stable.
         """
-        nuclide_str = nuclide.write_to_formula()
-        nuclide_str = nuclide_str.removeprefix("irs")  # remove IRS if present
-        half_life_sec = self.half_lives[nuclide_str]
-        return half_life_sec
+        key = nuclide.write_to_formula().removeprefix("irs").partition(".")[0]
+        return self.half_lives[key]
 
     def get_lambda(self, nuclide: Nuclide) -> float:
         """Get the decay constant (lambda) for a given nuclide.
@@ -723,9 +702,9 @@ class TCF_Computer:
 def _compute_factor(N, pulse: Pulse, lambda_vector, norm) -> np.ndarray:
     I = pulse.intensity / norm
     t = pulse.time
-    exp_term = np.exp(-lambda_vector * t)
-    N = N * exp_term + I * (1 - exp_term)
-    return N
+    exponent = -lambda_vector * t
+    # 1 - exp(exponent) loses the entire contribution for short pulses.
+    return N * np.exp(exponent) - I * np.expm1(exponent)
 
 
 def _process_irr_line(line: str) -> list[Pulse]:
@@ -789,9 +768,12 @@ def _format_cooling_line(abs_sec: float, label: str) -> tuple[str, str]:
     absolute seconds value is written with unit ``"s"``.
     """
     m = _PAT_LABEL_TIME.match(label)
-    if m:
+    if (
+        m
+        and float(m.group(1)) * TIME_UNITS_CONVERSION[TIME_UNITS(m.group(2))] == abs_sec
+    ):
         return m.group(1), m.group(2)
-    return f"{abs_sec:g}", "s"
+    return str(abs_sec), "s"
 
 
 def _parse_ascii_pulse_line(tokens: list[str]) -> Pulse:
