@@ -70,6 +70,13 @@ class TestFispactInp:
         assert "FUEL" in content
         assert "H1" in content
 
+        # 12.5 kg at 2 g/cm³ occupies 0.00625 m³.
+        by_volume = FispactInp()
+        by_volume.add_material(simple_material, style="fuel", volume=0.00625, density=2.0)
+        by_volume.save(file)
+        with open(file) as f:
+            assert f.read() == content
+
     def test_add_irradiation_scenario_adds_pulses_and_cooling_times(self):
         inp = FispactInp()
 
