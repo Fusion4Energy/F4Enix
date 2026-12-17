@@ -593,6 +593,22 @@ class TestMeshtal:
             selected = fmesh.get_etbin_data(ebin=-1, tbin=2)
         np.testing.assert_array_equal(selected.data[0, 0], fmesh.data[2, -1])
 
+    def test_convert2tally_requires_single_time_for_energy_spectrum(self):
+        with as_file(RESOURCES.joinpath("meshtal_time_energy_bins")) as inp:
+            tally = aci_tallies.meshtal.open(inp)[54]
+        mesh = Fmesh.from_aci(tally.isel(i=0, j=0, k=0))
+        with pytest.raises(RuntimeError, match="1D meshes"):
+            mesh.convert2tally()
+        _, df, _ = mesh.select_bins(tbin=1).convert2tally()
+        np.testing.assert_array_equal(df["Value"], mesh.data[1, :-1, 0, 0, 0, 0])
+
+    def test_convert2tally_rejects_discrete_labels_as_energy_edges(self):
+        with as_file(RESOURCES.joinpath("meshtal_time_energy_bins")) as inp:
+            tally = aci_tallies.meshtal.open(inp)[44]
+        mesh = Fmesh.from_aci(tally.isel(i=0, j=0, k=0))
+        with pytest.raises(RuntimeError, match="1D meshes"):
+            mesh.convert2tally()
+
     def test_convert2tally_theta(self):
         with as_file(RESOURCES.joinpath("meshtal_cyl")) as inp:
             tally = aci_tallies.meshtal.open(inp)[4]
