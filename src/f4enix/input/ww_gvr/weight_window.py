@@ -194,8 +194,7 @@ class WW:
     def values(self, values: ValuesByParticle):
         self._values = values
         self._ratios = self._calculate_ratios()
-        self.geometry.fill_grid_values(self._values)
-        self.geometry.fill_grid_ratios(self._ratios)
+        self.geometry.update_grid(self._values, self._ratios)
 
     @property
     def ratios(self) -> ValuesByParticle:
