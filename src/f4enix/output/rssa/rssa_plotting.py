@@ -420,49 +420,27 @@ class RSSASpectraPlot(PlottingFunctions):
     def get_plot(self) -> tuple[Figure, Axes]:
         """Returns the Matplotlib figure and axes of the plot for further manual
         customization."""
-        spectra_info = self.get_spectra_info()
-
-        # Create the plot
-        fig, ax = plt.subplots()
-        ax.step(
-            spectra_info.energy_bins[:-1],
-            spectra_info.normalized_counts,
-            label=spectra_info.label,
-        )
-        ax.set_xscale("log")
-        ax.set_yscale("log")
-        if spectra_info.label:
-            ax.legend()
-        ax.set_xlabel(self.plot_parameters.xlabel)
-        ax.set_ylabel(self.plot_parameters.ylabel)
-        ax.set_title(self.plot_parameters.title)
-        ax.set_xlim(self.plot_parameters.min_energy, self.plot_parameters.max_energy)
-        ax.grid(True)
-        return fig, ax
+        return self.get_combined_plot_with_other_spectras()
 
     def get_combined_plot_with_other_spectras(
         self, *other_spectra_info: SpectraInfo
     ) -> tuple[Figure, Axes]:
         """Combine the current spectra plot with other spectra for comparison."""
-        current_spectra_info = self.get_spectra_info()
-
+        spectra = (self.get_spectra_info(), *other_spectra_info)
         fig, ax = plt.subplots()
-        ax.step(
-            current_spectra_info.energy_bins[:-1],
-            current_spectra_info.normalized_counts,
-            label=current_spectra_info.label,
-        )
-
-        for spectra_info in other_spectra_info:
+        for info in spectra:
+            # Extend the last step to its upper edge, including single-bin spectra.
             ax.step(
-                spectra_info.energy_bins[:-1],
-                spectra_info.normalized_counts,
-                label=spectra_info.label,
+                info.energy_bins,
+                np.append(info.normalized_counts, info.normalized_counts[-1]),
+                where="post",
+                label=info.label,
             )
 
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.legend()
+        if any(info.label for info in spectra):
+            ax.legend()
         ax.set_xlabel(self.plot_parameters.xlabel)
         ax.set_ylabel(self.plot_parameters.ylabel)
         ax.set_title(self.plot_parameters.title)
