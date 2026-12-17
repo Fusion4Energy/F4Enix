@@ -168,7 +168,9 @@ class TestOutput:
         df_2 = outp.assign_tally_description(df, mctal.tallies)
         assert len(df_2) == 11
         assert df_2["Neutron heating F6 [6]"] == "Passed"
-        assert outp.assign_tally_description({6: "Passed", 99999: "Missed"}, mctal.tallies) == {
+        assert outp.assign_tally_description(
+            {6: "Passed", 99999: "Missed"}, mctal.tallies
+        ) == {
             "Neutron heating F6 [6]": "Passed",
             " [99999]": "Missed",
         }
