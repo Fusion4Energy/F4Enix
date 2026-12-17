@@ -1,4 +1,4 @@
-from math import sqrt
+from math import hypot, isfinite, prod, sqrt
 
 import pandas as pd
 from scipy.special import erfinv
@@ -70,6 +70,14 @@ def compute_uf(
     -------
     pd.DataFrame
         Table containing the uncertainty factors for each component.
+        With no random uncertainty, both factors are 1 + sigma_sys,
+        both multipliers n are zero and the probability is undefined (NaN).
+
+    Raises
+    ------
+    ValueError
+        If the confidence is outside (0, 1), an error total is non-finite,
+        or the required probability cannot yield finite normal quantiles.
 
     Notes
     -----
@@ -84,51 +92,52 @@ def compute_uf(
     >>> sys_errs = {"VV": [0.1]}
     >>> df = compute_uf(rand_errs, sys_errs, confidence_target=0.95)
     """
-    # just empty dicts if None so we deal only with actual dictionaries
+    if not 0 < confidence_target < 1:
+        raise ValueError("confidence_target must be strictly between 0 and 1.")
     if rand_errs is None:
         rand_errs = {}
     if sys_errs is None:
         sys_errs = {}
 
-    # compute total random error
-    s_rand_dict = {}
-    for key, vals in rand_errs.items():
-        err = 0
-        for val in vals:
-            err += (val) ** 2
-        s_rand = sqrt(err)
-        s_rand_dict[key] = s_rand
-
-    # compute total systematic error
-    s_sys_dict = {}
-    for key, vals in sys_errs.items():
-        s_sys = 1
-        for val in vals:
-            s_sys *= val + 1
-        s_sys_dict[key] = s_sys - 1
-
-    # Solve for each key in the error dictionaries
+    columns = [
+        "Component",
+        "tot sys err",
+        "tot rand err",
+        "P-val",
+        "n (two-sided)",
+        "n (one-sided)",
+        "UF (two-sided)",
+        "UF (one-sided)",
+    ]
     rows = []
-    for key in s_rand_dict.keys():
-        s_sys = s_sys_dict.get(key, 0)
-        s_rand = s_rand_dict[key]
-        P = (confidence_target * (s_sys + s_rand) - s_sys) / s_rand
-        n_two = sqrt(2) * erfinv(P)  # P = erf(n/sqrt(2)), two-sided
-        # this is equivalent to \Phi(n)=1/2 * (1 + erf(n/sqrt(2)))
-        # since scipy uses a normal pdf with mean 0 and std=1
-        n_one = norm.ppf(P)  # P = Phi(n), one-sided
+    for key, errors in rand_errs.items():
+        s_rand = hypot(*errors)
+        s_sys = prod(1 + e for e in sys_errs.get(key, [])) - 1
+        if not isfinite(s_rand) or not isfinite(s_sys):
+            raise ValueError(f"Non-finite uncertainty for component {key!r}.")
+        if s_rand == 0:
+            probability = float("nan")
+            n_two = n_one = 0.0
+        else:
+            probability = confidence_target - (1 - confidence_target) * s_sys / s_rand
+            if not 0 < probability < 1:
+                raise ValueError(
+                    f"Required probability for component {key!r} is {probability}; "
+                    "expected a value strictly between 0 and 1."
+                )
+            n_two = sqrt(2) * erfinv(probability)
+            n_one = norm.ppf(probability)
         rows.append(
-            {
-                "Component": key,
-                "tot sys err": s_sys,
-                "tot rand err": s_rand,
-                "P-val": P,
-                "n (two-sided)": n_two,
-                "n (one-sided)": n_one,
-                "UF (two-sided)": 1 + s_sys + n_two * s_rand,
-                "UF (one-sided)": 1 + s_sys + n_one * s_rand,
-            }
+            (
+                key,
+                s_sys,
+                s_rand,
+                probability,
+                n_two,
+                n_one,
+                1 + s_sys + n_two * s_rand,
+                1 + s_sys + n_one * s_rand,
+            )
         )
 
-    df = pd.DataFrame(rows).set_index("Component")
-    return df.round(4)
+    return pd.DataFrame(rows, columns=columns).set_index("Component").round(4)
