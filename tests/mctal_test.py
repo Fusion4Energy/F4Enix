@@ -1,10 +1,11 @@
 from importlib.resources import as_file, files
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import tests.resources.mctal as mctal_res
-from f4enix.output.mctal import Mctal
+from f4enix.output.mctal import Mctal, normalize_tally
 
 # ruff: noqa: PLR2004
 
@@ -12,6 +13,34 @@ MCTAL_RESOURCES = files(mctal_res)
 
 
 class TestMctal:
+    def test_grouped_zero_totals(self):
+        data = pd.DataFrame(
+            {
+                "Cell": [1, 1, 2, 2, 3, 3],
+                "Daughter": [1, 2] * 3,
+                "Value": [0, 0, 1, -1, 1, 3],
+            }
+        )
+        result = normalize_tally(data, inplace=False)
+        assert result["Normalized Value"].tolist() == [0, 0, 0, 0, 0.25, 0.75]
+        assert "Normalized Value" not in data
+
+    def test_error_extrema(self):
+        with as_file(MCTAL_RESOURCES.joinpath("test_m")) as inp:
+            mctal = Mctal(inp)
+        data = pd.DataFrame(
+            {"Value": [0, -100, 5], "Error": [0, 0.1, 0.2]}, index=[3, 4, 5]
+        )
+        mctal.tallydata = {4: data, 6: data.iloc[:1]}
+        summary = mctal.get_error_summary(include_abs_err=True).set_index("tally num")
+        assert summary.loc[4].to_dict() == {
+            "min rel error": 0.1,
+            "max rel error": 0.2,
+            "min abs err": 1,
+            "max abs err": 10,
+        }
+        assert summary.loc[6].isna().all()
+
     def test_general(self):
         with as_file(MCTAL_RESOURCES.joinpath("test_m")) as inp:
             MCTAL1 = Mctal(inp)

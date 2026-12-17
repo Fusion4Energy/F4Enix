@@ -156,11 +156,6 @@ class Mctal:
         ... mctal = Mctal(file)
         ... # get a summary of the min and max errors across tallies
         ... mctal.get_error_summary().sort_values(by='tally num')
-            tally num	min rel error	max rel error
-        0	    4	        NaN	            1.0000
-        22	    6	        0.0007	        0.0272
-        19	    14	        NaN	            1.0000
-        1	    16	        0.0008	        0.0381
         """
         self.mctalFileName = os.path.basename(filepath)
         self.header = Header()
@@ -178,16 +173,15 @@ class Mctal:
         self.tallydata, self.totalbin = self._get_dfs()
 
     def get_error_summary(self, include_abs_err: bool = False) -> pd.DataFrame:
-        """Return a dataframe containing a summary of the min and max errror
-        registered in each tally. If both value and error are equal to zero,
-        the errors will be set to NaN, since it means that nothing has been
-        scored in the tally.
+        """Return the minimum and maximum errors registered in each tally.
+
+        Bins with zero value and zero error are unscored and excluded.
+        Tallies without scored bins have NaN errors.
 
         Parameters
         ----------
         include_abs_err : bool, optional
-            if True includes the absolute error in addition to the total one,
-            by default is False
+            Also report the independent extrema of abs(Value) * Error.
 
         Returns
         -------
@@ -196,24 +190,15 @@ class Mctal:
         """
         rows = []
         for tally, data in self.tallydata.items():
-            min_error = data["Error"].min()
-            min_idx = data["Error"].idxmin()
-            max_error = data["Error"].max()
-            max_idx = data["Error"].idxmax()
-
-            min_val = data["Value"].iloc[min_idx]
-            max_val = data["Value"].iloc[max_idx]
-
-            # put a NaN, since no particle was tallied in the cell
-            if min_error == 0 and min_val == 0:
-                min_error = np.nan
-            if max_error == 0 and max_val == 0:
-                max_error = np.nan
-
+            values = data["Value"]
+            errors = data["Error"].mask((values == 0) & (data["Error"] == 0))
             if include_abs_err:
-                rows.append([tally, min_error, min_val, max_error, max_val])
+                absolute = values.abs() * errors
+                rows.append(
+                    [tally, errors.min(), absolute.min(), errors.max(), absolute.max()]
+                )
             else:
-                rows.append([tally, min_error, max_error])
+                rows.append([tally, errors.min(), errors.max()])
 
         if include_abs_err:
             columns = [
@@ -226,10 +211,7 @@ class Mctal:
         else:
             columns = ["tally num", "min rel error", "max rel error"]
 
-        df = pd.DataFrame(rows)
-        df.columns = columns
-
-        return df
+        return pd.DataFrame(rows, columns=columns)
 
     def remove_totals(self, tally_number: int) -> None:
         """
@@ -519,13 +501,14 @@ def normalize_tally(
     """
     Adds a 'Normalized Value' column to the DataFrame, representing the relative
     contribution of each user_label in each unique bin defined by the other columns.
+    Bins with a zero total receive zero contributions.
 
     Parameters
     ----------
     df : pd.DataFrame
         The input DataFrame, must contain a column named as user_label and 'Value'.
     user_label : str, optional
-        The name of the user column to normalize over (default is "User").
+        The name of the user column to normalize over (default is "Daughter").
     inplace : bool, optional
         If True, modifies the DataFrame in place. If False, returns a new DataFrame.
 
@@ -549,12 +532,11 @@ def normalize_tally(
     if not inplace:
         df = df.copy()
 
-    if len(group_cols) == 0:
-        # No group keys: normalize the whole column
+    if group_cols:
+        totals = df.groupby(group_cols)["Value"].transform("sum")
+        zero = totals == 0
+        df["Normalized Value"] = (df["Value"] / totals.mask(zero)).mask(zero, 0)
+    else:
         total = df["Value"].sum()
         df["Normalized Value"] = df["Value"] / total if total != 0 else 0
-        return df
-    else:
-        norm_factor = df.groupby(group_cols)["Value"].transform("sum")
-        df["Normalized Value"] = df["Value"] / norm_factor.where(norm_factor != 0, 0)
-        return df
+    return df
