@@ -1,6 +1,7 @@
 from importlib.resources import as_file, files
 
 import pytest
+import pyvista as pv
 
 import tests.resources.eeout as eeout_res
 from f4enix.output.eeout import EEOUT
@@ -118,9 +119,18 @@ class TestEEOUT:
         assert len(dens) == eeout.n_elem
         assert len(vols) == eeout.n_elem
 
-    @pytest.mark.parametrize("file", ["cyl_tetra1.eeout", "cyl_tetra2.eeout"])
-    def test_export(self, file, tmpdir):
+    @pytest.mark.parametrize(
+        "file, cell_type, nodes",
+        [
+            ("cyl_tetra1.eeout", pv.CellType.TETRA, 4),
+            ("cyl_tetra2.eeout", pv.CellType.QUADRATIC_TETRA, 10),
+        ],
+    )
+    def test_export(self, file, cell_type, nodes, tmp_path):
         with as_file(eeout_resources.joinpath(file)) as inp:
             eeout = EEOUT(inp)
 
-        eeout.export(tmpdir)
+        eeout.export(tmp_path)
+        grid = pv.read(tmp_path / f"{eeout.filename}.vtu")
+        assert (grid.celltypes == cell_type).all()
+        assert grid.get_cell(0).n_points == nodes

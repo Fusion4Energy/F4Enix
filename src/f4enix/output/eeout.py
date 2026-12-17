@@ -149,7 +149,7 @@ class EEOUT:
         if self.elem_type == TETRA1:
             cell_type = np.full(self.n_elem, pv.CellType.TETRA, dtype=np.uint8)
         elif self.elem_type == TETRA2:
-            cell_type = np.full(self.n_elem, pv.CellType.TETRA, dtype=np.uint8)
+            cell_type = np.full(self.n_elem, pv.CellType.QUADRATIC_TETRA, dtype=np.uint8)
         else:
             raise NotImplementedError(f"{self.elem_type} not implemented")
 
