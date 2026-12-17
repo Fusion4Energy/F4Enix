@@ -20,6 +20,19 @@ RES = files(irradiation)
 
 
 class TestNuclide:
+    @pytest.mark.parametrize(
+        "symbol, mass, zaid", [("Fe", 56, 26056), ("Sm", 0, 62000)]
+    )
+    def test_equivalent_identifiers(self, symbol, mass, zaid):
+        nuclide = Nuclide(element=symbol, isotope=mass)
+        assert nuclide.zaid == zaid
+        assert nuclide == Nuclide(zaid)
+        assert nuclide == Nuclide.from_formula(symbol + (str(mass) if mass else ""))
+
+    def test_incomplete_identifier(self):
+        with pytest.raises(ValueError, match="ZAID"):
+            Nuclide(element="Fe")
+
     def test_from_formula_basic(self):
         n = Nuclide.from_formula("Li3")
         assert n.zaid == 3003
@@ -64,6 +77,28 @@ class TestNuclide:
 
 
 class TestIrradiationScenario:
+    @pytest.mark.parametrize(
+        "body", ["(\n1 s 1", "(\n1 s 1\nCOOLING\n0 s", "1 s", ") * 3"]
+    )
+    def test_reject_truncated_sequence(self, tmp_path, body):
+        path = tmp_path / "invalid.irr"
+        path.write_text(f"IRRADIATION\n{body}")
+        with pytest.raises(ValueError, match="block|pulse"):
+            IrradiationScenario.from_ascii(path)
+
+    def test_ascii_preserves_precision_and_custom_labels(self, tmp_path):
+        path = tmp_path / "scenario.irr"
+        path.write_text(
+            "IRRADIATION\n(\n1.23456789 s 123456789\n) * 2\n"
+            "COOLING\n3600 s 2h\n12345678.9 s custom label\n"
+        )
+        scenario = IrradiationScenario.from_ascii(path)
+        scenario.to_ascii(path)
+        loaded = IrradiationScenario.from_ascii(path)
+        assert loaded.pulses == [Pulse(1.23456789, 123456789)] * 2
+        assert loaded.cooling_labels == ["2h", "custom label"]
+        assert loaded.cooling_times == scenario.cooling_times
+
     def test_from_fispact(self):
         with as_file(RES.joinpath("inp_fispact.i")) as fisp_file:
             irr_scenario = IrradiationScenario.from_fispact(fisp_file)
@@ -159,6 +194,17 @@ class TestIrradiationScenario:
 
 
 class TestTFC_Computer:
+    def test_half_life_ignores_library_and_irs(self):
+        computer = TCF_Computer()
+        assert computer.get_half_life(Nuclide.from_formula("irsCo60m.99c")) == 628.02
+
+    def test_short_pulse_long_half_life(self):
+        computer = TCF_Computer()
+        nuclide = Nuclide.from_formula("U238")
+        scenario = IrradiationScenario([Pulse(1, 1)])
+        result = computer.compute_correction_factors(scenario, [nuclide])
+        assert result[0, 0] == pytest.approx(computer.get_lambda(nuclide), abs=0)
+
     def test_get_lambda(self):
         tcf_computer = TCF_Computer()
         decay_constant = tcf_computer.get_lambda(Nuclide.from_formula("Co60m"))
