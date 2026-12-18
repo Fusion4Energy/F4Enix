@@ -503,17 +503,12 @@ class Output:
             Statistical checks dictionary with the tally descriptions
         """
         new_stat_check = {}
+        comments = {int(t.tallyNumber): t.tallyComment for t in tallylist}
         for tnumber, result in stat_checks.items():
-            for tally in tallylist:
-                if int(tally.tallyNumber) == int(tnumber):
-                    try:
-                        tdescr = tally.tallyComment[0]
-                    except IndexError:
-                        if warning:
-                            logging.warning(
-                                " WARNING: No description t. " + str(tnumber)
-                            )
-                        tdescr = ""
+            comment = comments.get(int(tnumber))
+            if not comment and warning:
+                logging.warning("No description t. %s", tnumber)
+            tdescr = comment[0] if comment else ""
             newkey = tdescr + " [" + str(tnumber) + "]"
             new_stat_check[newkey] = result
 
@@ -545,7 +540,7 @@ class Output:
         ValueError
             If the table associated to the requested index is not found
         """
-        pat_table = re.compile("table " + str(table_num))
+        pat_table = re.compile(rf"\btable\s+{table_num}\b")
 
         @dataclass
         class TableInstance:

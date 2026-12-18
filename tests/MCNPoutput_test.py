@@ -97,6 +97,8 @@ class TestOutput:
     def test_get_table_multiple_with_same_index(self):
         with as_file(RESOURCES.joinpath("test_multiple_tables.o")) as file:
             outp = Output(file)
+        with pytest.raises(ValueError, match="Table 12 not found"):
+            outp.get_table(12)
         df_0 = outp.get_table(126, instance_idx=0)
         df_1 = outp.get_table(126, instance_idx=1)
         df_second_last = outp.get_table(126, instance_idx=-2)
@@ -157,7 +159,7 @@ class TestOutput:
             outp = Output(file)
         assert outp.get_code_version() == expected
 
-    def test_assign_tally_description(self):
+    def test_assign_tally_description(self, caplog):
         with as_file(RESOURCES.joinpath("Sphere_5010_B-10_o")) as file:
             outp = Output(file)
         with as_file(RESOURCES.joinpath("Sphere_5010_B-10_m")) as file:
@@ -166,6 +168,14 @@ class TestOutput:
         df_2 = outp.assign_tally_description(df, mctal.tallies)
         assert len(df_2) == 11
         assert df_2["Neutron heating F6 [6]"] == "Passed"
+        caplog.clear()
+        assert outp.assign_tally_description(
+            {6: "Passed", 99999: "Missed"}, mctal.tallies, warning=True
+        ) == {
+            "Neutron heating F6 [6]": "Passed",
+            " [99999]": "Missed",
+        }
+        assert caplog.messages == ["No description t. 99999"]
 
     def test_get_fatal_errors(self):
         with as_file(RESOURCES.joinpath("outp_fatal")) as file:
