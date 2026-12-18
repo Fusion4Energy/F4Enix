@@ -1,7 +1,9 @@
 from importlib.resources import files
 from pathlib import Path
 
+import numpy as np
 import pytest
+from matplotlib import pyplot as plt
 
 import tests.resources.rssa as res
 from f4enix.core.egroups import GROUP_STRUCTURES
@@ -182,6 +184,27 @@ def test_plot_plane(rssa, tmp_path):
     )
     # Check if the plot file was created
     assert (tmp_path / "test_plot_plane.png").exists()
+
+
+def test_spectra_drawn_over_full_energy_intervals(rssa):
+    plot = rssa.plot_spectra().set_energy_bins([1, 1e6, 2e7])
+    other = rssa.plot_spectra().set_energy_bins([1, 2e7]).get_spectra_info()
+    for extra in ((), (other,)):
+        fig, ax = (
+            plot.get_combined_plot_with_other_spectras(*extra)
+            if extra
+            else plot.get_plot()
+        )
+        plt.close(fig)
+        assert len(ax.lines) == 1 + len(extra)
+        for line, info in zip(ax.lines, (plot.get_spectra_info(), *extra)):
+            vertices = line.get_path().vertices
+            np.testing.assert_array_equal(
+                vertices[:, 0], np.repeat(info.energy_bins, 2)[1:]
+            )
+            np.testing.assert_allclose(
+                vertices[:-1, 1], np.repeat(info.normalized_counts, 2)
+            )
 
 
 def test_plot_spectra(rssa, tmp_path):
