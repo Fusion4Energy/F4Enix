@@ -147,38 +147,30 @@ def _read_block_2_vector(
      ...]
     """
     expected_length = 3 * number_of_coarse_intervals + 1
-    vector: list[float] = []
-    while len(vector) < expected_length:
-        words = infile.readline().split()
-        vector.extend([float(word) for word in words])
+    return np.array(_read_floats(infile, expected_length))
 
-    return np.array(vector)
+
+def _read_floats(infile: TextIO, count: int) -> list[float]:
+    values: list[float] = []
+    while len(values) < count:
+        line = infile.readline()
+        if not line:
+            raise ValueError(
+                f"Unexpected end of WW file: read {len(values)} of {count} values"
+            )
+        values.extend(map(float, line.split()))
+    return values
 
 
 def _read_block_3(infile: TextIO, header: WWHeader) -> tuple[NestedList, NestedList]:
     energies: NestedList = []
     values: NestedList = []
 
+    voxels = header.nfx * header.nfy * header.nfz
     for particle_index in range(header.ni):
-        # Read energy bins for this particle
-        expected_energy_bins = header.ne[particle_index]
-        energies_current_particle: list[float] = []
-        while len(energies_current_particle) < expected_energy_bins:
-            words = infile.readline().split()
-            energies_current_particle.extend([float(word) for word in words])
-
-        # Read the values for this particle, all the energy bins at once
-        expected_value_bins = (
-            header.nfx * header.nfy * header.nfz * expected_energy_bins
-        )
-        values_current_particle: list[float] = []
-        while len(values_current_particle) < expected_value_bins:
-            words = infile.readline().split()
-            values_current_particle.extend([float(word) for word in words])
-
-        # Populate the result lists
-        energies.append(energies_current_particle)
-        values.append(values_current_particle)
+        bins = header.ne[particle_index]
+        energies.append(_read_floats(infile, bins))
+        values.append(_read_floats(infile, bins * voxels))
 
     return energies, values
 

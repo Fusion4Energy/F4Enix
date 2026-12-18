@@ -1,6 +1,10 @@
+from contextlib import nullcontext
+from importlib.resources import files
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
+import pytest
 
 from f4enix.input.ww_gvr.models import Vectors
 from f4enix.input.ww_gvr.ww_parser import (
@@ -10,6 +14,21 @@ from f4enix.input.ww_gvr.ww_parser import (
     read_meshtally_file,
     write,
 )
+
+
+@pytest.mark.parametrize("lines", [4, 7, 8])
+def test_truncated_blocks_stop_at_eof(lines, monkeypatch):
+    source = files("tests.test_ww_gvr.resources").joinpath("ww_simple_cart")
+    stream = Mock()
+    # A second read after EOF fails immediately instead of hanging the test.
+    stream.readline.side_effect = [*source.read_text().splitlines(True)[:lines], ""]
+    monkeypatch.setattr(
+        "f4enix.input.ww_gvr.ww_parser.open",
+        lambda path: nullcontext(stream),
+        raising=False,
+    )
+    with pytest.raises(ValueError, match="Unexpected end"):
+        parse(Path("truncated"))
 
 
 def test_parse_simple_cart():
