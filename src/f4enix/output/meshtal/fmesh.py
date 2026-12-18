@@ -405,8 +405,8 @@ class Fmesh:
         return info | {"geometry": self.geom}
 
     def convert2tally(self) -> tuple[int, pd.DataFrame, str]:
-        """In case the mesh is 1D (only one spatial binning is higher than 1), convert
-        the tally data into a pandas DataFrame.
+        """Convert a 1D spatial mesh or a single-voxel energy spectrum into a
+        pandas DataFrame. Select a single time bin before converting.
 
         Returns
         -------
@@ -421,7 +421,7 @@ class Fmesh:
                 "convert2tally can only be used for 1D meshes, this one has shape "
                 f"{self.shape[4:1:-1]}"
             )
-        if not axes and len(self.ebin) > 2:
+        if not axes and self.nt == 1 and self.ebin.binbound and len(self.ebin) > 2:
             col, bins = "Energy", self.ebin
             data = self.data[0, : self.ne - self.ebin.totalbin, 0, 0, 0]
         elif self.ne > 1 or self.nt > 1:
