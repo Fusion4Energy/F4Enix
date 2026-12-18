@@ -4,8 +4,11 @@ from f4enix.input.ww_gvr.ratios_calculation import calculate_max_ratio_array
 
 
 def test_fractional_ratios_for_integer_values():
-    ratios = calculate_max_ratio_array(np.array([[[2, 3, 0]]]))
+    values = np.array([[[2, 3, 0]]])
+    ratios = calculate_max_ratio_array(values)
     np.testing.assert_allclose(ratios, [[[1.5, 1.5, 1]]])
+    if hasattr(calculate_max_ratio_array, "py_func"):
+        np.testing.assert_allclose(calculate_max_ratio_array.py_func(values), ratios)
 
 
 def test_calculate_max_ratio_array():
