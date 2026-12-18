@@ -21,6 +21,11 @@ from f4enix.input.ww_gvr.ww_parser import WWHeader, WWHeaderCyl
 LARGE_NUMBER = 1e5
 
 
+def _energy_label(energy: float) -> str:
+    label = f"{energy:.2f}"
+    return label if float(label) == energy else str(energy)
+
+
 class Geometry:
     def __init__(
         self, header: WWHeader, coarse_vectors: Vectors, fine_vectors: Vectors
@@ -56,20 +61,33 @@ class Geometry:
         self._origin = header.origin
 
         self._grid = self._create_grid()
+        self._ww_arrays: set[str] = set()
 
     def _create_grid(self) -> pv.StructuredGrid:
         origin = np.array(self.origin)
 
         if self.coordinate_type == CoordinateType.CARTESIAN:
-            return create_cartesian_grid(*self.vectors, origin=origin)
+            # Cartesian block 2 already contains absolute coordinates.
+            return create_cartesian_grid(*self.vectors)
 
         else:
             vector_i, vector_j, vector_k = self.vectors
-            axis = np.array(self.director_1)
-            vec = np.array(self.director_2)
+            # The directors are endpoints, not directions.
+            axis = np.array(self.director_1) - origin
+            vec = np.array(self.director_2) - origin
             return create_cylindrical_grid(
                 vector_i, vector_j, vector_k, origin, axis, vec
             )
+
+    def update_grid(self, values: ValuesByParticle, ratios: ValuesByParticle) -> None:
+        """Replace WW data, preserving unrelated user arrays."""
+        for name in self._ww_arrays:
+            if name in self._grid.cell_data:
+                del self._grid.cell_data[name]
+        previous = set(self._grid.cell_data.keys())
+        self.fill_grid_values(values)
+        self.fill_grid_ratios(ratios)
+        self._ww_arrays = set(self._grid.cell_data.keys()) - previous
 
     def fill_grid_values(self, values_by_particle: ValuesByParticle) -> None:
         """
@@ -87,7 +105,9 @@ class Geometry:
         for particle in values_by_particle.keys():
             for energy in values_by_particle[particle].keys():
                 values = values_by_particle[particle][energy]
-                self.fill_grid_array(values, f"WW {particle}, {energy:.2f} MeV")
+                self.fill_grid_array(
+                    values, f"WW {particle}, {_energy_label(energy)} MeV"
+                )
 
     def fill_grid_ratios(self, ratios_by_particle: ValuesByParticle) -> None:
         """
@@ -105,7 +125,9 @@ class Geometry:
         for particle in ratios_by_particle.keys():
             for energy in ratios_by_particle[particle].keys():
                 ratios = ratios_by_particle[particle][energy]
-                self.fill_grid_array(ratios, f"Ratio {particle}, {energy:.2f} MeV")
+                self.fill_grid_array(
+                    ratios, f"Ratio {particle}, {_energy_label(energy)} MeV"
+                )
 
             max_ratios = np.max(list(ratios_by_particle[particle].values()), axis=0)
             self.fill_grid_array(max_ratios, f"Max Ratio {particle}")

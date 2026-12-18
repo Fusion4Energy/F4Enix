@@ -98,11 +98,14 @@ def create_cylindrical_grid(
         vector_i, vector_j, vector_k_revolutions
     )
 
-    # Roto translate the cylinder
-    if vec is not None:
-        _rotate_to_vec(grid, vec)
-    if axis is not None:
-        _rotate_to_axis(grid, axis)
+    if axis is not None or vec is not None:
+        axial = _normalize_vector(np.asarray(axis if axis is not None else [0, 0, 1]))
+        if vec is None:
+            vec = [0, 1, 0] if np.isclose(abs(axial[0]), 1) else [1, 0, 0]
+        # Project VEC onto the plane normal to the axis, preserving its sign.
+        tangent = _normalize_vector(np.cross(axial, vec))
+        radial = np.cross(tangent, axial)
+        grid.points = grid.points @ np.array([radial, tangent, axial])
     if origin is not None:
         grid.translate(origin, inplace=True)
 
@@ -144,29 +147,6 @@ def _create_cylindrical_grid_with_z_axis(
     return grid
 
 
-def _rotate_to_vec(cylinder: pv.StructuredGrid, vec: NDArray):
-    """Rotate a Z axis cylinder by its axis to match the vec."""
-    z_axis = np.array([0.0, 0.0, 1.0])
-    default_vec = np.array([1.0, 0.0, 0.0])
-
-    # Calculate the angle to rotate
-    angle = _angle_between(default_vec, vec)
-
-    # Apply the rotation
-    cylinder.rotate_vector(vector=z_axis, angle=angle, inplace=True)
-
-
-def _rotate_to_axis(cylinder: pv.StructuredGrid, axis: NDArray):
-    default_axis = np.array([0.0, 0.0, 1.0])
-    normal_to_rotation = np.cross(default_axis, axis)
-
-    # Calculate the angle to rotate
-    angle = _angle_between(default_axis, axis)
-
-    # Apply the rotation
-    cylinder.rotate_vector(vector=normal_to_rotation, angle=angle, inplace=True)
-
-
 def _correct_radius_vector(vector_i: NDArray):
     """A radius that start at zero generates degenerate cells at the center."""
     if np.isclose(vector_i[0], 0.0):
@@ -187,14 +167,9 @@ def _correct_theta_vector(vector_k_revolutions: NDArray) -> NDArray:
     return vector_k_revolutions
 
 
-def _angle_between(vec_1: NDArray, vec_2: NDArray) -> float:
-    """Returns the angle in degrees between vectors 'v1' and 'v2'"""
-    v1_normalized = _normalize_vector(vec_1)
-    v2_normalized = _normalize_vector(vec_2)
-    radians = np.arccos(np.clip(np.dot(v1_normalized, v2_normalized), -1.0, 1.0))
-    return np.rad2deg(radians)
-
-
 def _normalize_vector(vector: NDArray) -> NDArray:
     """Returns the unit vector of the vector."""
-    return vector / np.linalg.norm(vector)
+    norm = np.linalg.norm(vector)
+    if norm == 0:
+        raise ValueError("Cylinder axis and reference must be nonzero and nonparallel")
+    return vector / norm

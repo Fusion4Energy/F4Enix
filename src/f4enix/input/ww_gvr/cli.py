@@ -162,9 +162,10 @@ class Menu:
 
         try:
             weight_window = WW.create_gvr_from_meshtally_file(
-                file_path, maximum_splitting
+                file_path,
+                maximum_splitting_ratio=maximum_splitting,
+                softening_factor=softening,
             )
-            weight_window.soften(softening)
             self.weight_windows[file_path.stem] = weight_window
             self.extra_text = f" {file_path.stem} loaded..."
         except FileNotFoundError:
