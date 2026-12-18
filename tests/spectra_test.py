@@ -12,6 +12,19 @@ RES = files(res)
 
 
 class TestSpectra:
+    def test_single_character_title_without_newline(self, tmp_path):
+        path = tmp_path / "flux"
+        path.write_text("0.75 0.25\n1\nX")
+        spectrum = Spectra.from_fispact(np.arange(3), path)
+        assert spectrum.name == "X"
+        assert spectrum.spectra_values.tolist() == [0.25, 0.75]
+
+    def test_empty_flux_file(self, tmp_path):
+        path = tmp_path / "flux"
+        path.write_text("\n  \n")
+        with pytest.raises(SpectraParsingError, match="Empty flux file"):
+            Spectra.from_fispact(np.arange(3), path)
+
     @pytest.fixture
     def spectra(self) -> Spectra:
         with as_file(RES.joinpath("FLUXESS1")) as fisp_file:
@@ -68,6 +81,11 @@ class TestSpectra:
                 spectra_values=values / np.sum(values),
                 name="test_spectra",
             )
+
+    @pytest.mark.parametrize("total", [0, -1, np.nan, np.inf])
+    def test_invalid_total(self, total):
+        with pytest.raises(ValueError, match="finite, positive sum"):
+            Spectra(np.arange(3), np.array([0.0, total]))
 
     def test_not_normalized(self):
         spectrum = Spectra(
