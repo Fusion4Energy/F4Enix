@@ -131,7 +131,7 @@ SDDR_CATEGORIES = {
         "< 1.32 uSv/h",
         "1.32-7.5 uSv/h",
         "7.5-25 uSv/h",
-        "0.025-2 mSv/s",
+        "0.025-2 mSv/h",
         "2-100 mSv/h",
         "> 100 mSv/h",
     ],

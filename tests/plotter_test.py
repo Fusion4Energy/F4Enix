@@ -40,6 +40,25 @@ def plotter_no_stl() -> MeshPlotter:
 
 
 class TestMeshPlotter:
+    def test_partial_toroidal_mesh(self):
+        mesh = pv.ImageData(dimensions=(3, 3, 3), origin=(3, -1, 0))
+        slices = MeshPlotter(mesh, pv.Sphere(center=(0, 5, 0))).slice_toroidal(45)
+        assert [name for name, _, _ in slices] == ["theta = 90.0 deg"]
+        assert slices[0][2] is None
+
+    def test_categories_across_slices(self):
+        mesh = pv.ImageData(dimensions=(4, 2, 2))
+        mesh["flux"] = [0.0, 1.0, 200.0]
+        thresholds = [0.01, 100]
+        labels = ["< 0.01 n/cm^2/s", "0.01-100 n/cm^2/s", "> 100 n/cm^2/s"]
+        for _ in range(2):
+            palette = MeshPlotter._add_categorization(
+                mesh, "flux", thresholds, labels, ["green", "orange", "red"]
+            )
+            assert mesh["label"].tolist() == labels
+            assert palette == ["orange", "green", "red"]
+            assert thresholds == [0.01, 100]
+
     def test_slice_toroidal(self, plotter: MeshPlotter, plotter_no_stl: MeshPlotter):
         slices = plotter.slice_toroidal(20)
         assert len(slices) == 9

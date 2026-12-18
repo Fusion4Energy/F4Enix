@@ -251,8 +251,7 @@ class MeshPlotter:
 
         center = np.array(center)
         increment = radians(theta_increment)
-        mesh_slices = []
-        slice_normals = []
+        outp = []
 
         if min_max_theta is None:
             angles = np.arange(0, np.pi, increment)
@@ -262,37 +261,23 @@ class MeshPlotter:
             )
 
         for theta in angles:
-            normal = np.array([np.cos(theta), np.sin(theta), 0.0]).dot(np.pi / 2.0)
+            normal = np.array([np.cos(theta), np.sin(theta), 0.0])
 
             mesh_slice = self.mesh.slice(origin=center, normal=normal)
 
-            # try to access its normal, if it has it, it is not empty
-            try:
-                mesh_slice.cell_normals[0]
-            except KeyError:
-                # it means that nothing can be sliced here because the
-                # the slice is empty
+            if not mesh_slice.n_cells:
                 logging.warning(
                     "No slice can be done at theta={} deg".format(degrees(theta))
                 )
                 continue
 
-            mesh_slices.append(mesh_slice)
-            slice_normals.append(normal)
-
-        if self._has_stl:
-            stl_slices = self._get_stl_slices(mesh_slices, slice_normals)
-
-        outp = []
-        # build the output
-        for i, mslice in enumerate(mesh_slices):
-            name = "theta = {} deg".format(round(degrees(angles[i]), 1))
+            name = "theta = {} deg".format(round(degrees(theta), 1))
             if self._has_stl:
-                stl_slice = stl_slices[i]
+                stl_slice = self._get_stl_slices([mesh_slice], [normal])[0]
             else:
                 stl_slice = None
 
-            outp.append((name, mslice, stl_slice))
+            outp.append((name, mesh_slice, stl_slice))
 
         return outp
 
@@ -466,7 +451,7 @@ class MeshPlotter:
         # get the correspondent stl_slices
         for mesh_slice, normal in zip(mesh_slices, normals):
             # check it is not empty
-            if len(mesh_slice[mesh_slice.array_names[0]]) == 0:
+            if not mesh_slice.n_cells:
                 stl_slices.append(None)
                 continue
 
@@ -480,7 +465,7 @@ class MeshPlotter:
                     continue
                 norm = norm / norm_length
             stl_slice = self.stl.slice(normal=norm, origin=mesh_slice.center)
-            if stl_slice.bounds is None:
+            if not stl_slice.n_cells:
                 # This may happen if the stl is smaller than the mesh
                 stl_slices.append(None)
                 continue
@@ -502,26 +487,12 @@ class MeshPlotter:
         colors: list[str],
         name="label",
     ) -> list[str]:
-        values = mesh[array_name]
-        labels = np.empty(len(values), dtype="<U10")
-
-        # categories = list(range(0, len(vals)+1))
-        labels[:] = categories[-1]
-
-        vals.reverse()
-        categories.reverse()
-        for val, ctg in zip(vals, categories):
-            labels[values < val] = ctg
-
+        indices = np.searchsorted(vals, mesh[array_name], side="right")
+        labels = np.asarray(categories)[indices]
         mesh[name] = labels
-
-        colors_to_use = []
-        categories.reverse()
-        for category, color in zip(categories, colors):
-            if (labels == category).sum() > 1:
-                colors_to_use.append(color)
-
-        return colors_to_use
+        # PyVista digitizes string scalars in lexicographic order.
+        palette = dict(zip(categories, colors))
+        return [palette[label] for label in np.unique(labels)]
 
     # @staticmethod
     # def _get_perpendicular_vector(v):
