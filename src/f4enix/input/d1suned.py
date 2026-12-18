@@ -780,7 +780,7 @@ class Irradiation:
         args = [self.daughter.write_to_int_string(), self.lambd]
         for time in self.times:
             args.append(time)
-        args.append(self.comment)
+        args.append(self.comment or "")
         return args
 
     def _print(self) -> str:
