@@ -22,7 +22,7 @@ def calculate_max_ratio_array(array: np.ndarray) -> np.ndarray:
         A 3D array of the same shape as the input, where each value is the maximum
         ratio of the corresponding value in the input array to its neighbours.
     """
-    ratios = np.ones_like(array)
+    ratios = np.empty(array.shape, dtype=np.float64)
     for k in prange(array.shape[0]):
         for j in prange(array.shape[1]):
             for i in prange(array.shape[2]):
