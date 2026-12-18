@@ -1,1 +1,1 @@
-graft f4enix/resources
+recursive-include src/f4enix/resources *.xlsx *.txt *.csv *.json
