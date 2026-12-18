@@ -98,7 +98,7 @@ class FispactInp:
             if volume:
                 vol = volume
             elif mass and density:
-                vol = mass / rho
+                vol = mass / (rho * 1000)  # kg / (kg/m³)
             else:
                 raise ValueError(
                     "Either volume or both mass and density must be specified for fuel style materials."
