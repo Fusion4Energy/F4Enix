@@ -62,12 +62,15 @@ class TestIrradiationFile:
         elif file == "irr_test2":
             self._assert_file2(irrfile)
 
-    def test_formatting_setter_and_no_comments(self, tmpdir):
+    def test_formatting_setter(self):
         with as_file(RESOURCES.joinpath("irr_test")) as inp:
             irrfile = IrradiationFile.from_text(inp)
         irrfile.formatting = [8, 10, 10, 9]
         assert irrfile._irrformat.startswith("{:>8s}{:>10s}{:>10s}")
 
+    def test_write_no_comments(self, tmpdir):
+        with as_file(RESOURCES.joinpath("irr_test")) as inp:
+            irrfile = IrradiationFile.from_text(inp)
         irrfile.write(tmpdir, print_comments=False)
         with open(os.path.join(tmpdir, irrfile.name)) as f:
             lines = f.readlines()
