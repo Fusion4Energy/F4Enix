@@ -118,9 +118,7 @@ class IrradiationFile:
         self._nsc = nsc
         self.irr_schedules = irr_schedules
         self.header = header
-        self.formatting = formatting
-
-        self._update_irrformat()  # Update the irradiation format string
+        self.formatting = formatting  # setter also updates the format string
 
         self.name = name
 
@@ -128,6 +126,17 @@ class IrradiationFile:
     def nsc(self) -> int:
         """Get the number of irradiation schedules."""
         return self._nsc
+
+    @property
+    def formatting(self) -> list[int]:
+        """Get the fwf column widths of the irradiation file."""
+        return self._formatting
+
+    @formatting.setter
+    def formatting(self, value: list[int]) -> None:
+        """Set the fwf column widths and update the irradiation format string."""
+        self._formatting = list(value)
+        self._update_irrformat()
 
     def _update_irrformat(self) -> None:
         """
@@ -336,7 +345,7 @@ class IrradiationFile:
 
         return cls(nsc, irr_schedules, header=header)
 
-    def write(self, path: os.PathLike) -> None:
+    def write(self, path: os.PathLike, print_comments: bool = True) -> None:
         """
         Write the D1S irradiation file
 
@@ -345,6 +354,10 @@ class IrradiationFile:
         path : os.PathLike
             output path where to save the file (only directory). self.name will
             be used as output file name
+        print_comments : bool, optional
+            if False, the file header and the column header comment line are
+            not written, only the nsc line and the schedules. The default is
+            True.
 
         Returns
         -------
@@ -353,18 +366,19 @@ class IrradiationFile:
         """
         filepath = os.path.join(path, self.name)
         with open(filepath, "w") as outfile:
-            if self.header is not None:
+            if print_comments and self.header is not None:
                 outfile.write(self.header)
             # write nsc
             outfile.write("nsc " + str(self.nsc) + "\n")
 
             # --- Write irradiation schedules ---
             # write header
-            args = ["Daught.", "lambda(1/s)"]
-            for i in range(self.nsc):
-                args.append("time_fact_" + str(i + 1))
-            args.append("comments")
-            outfile.write("C " + self._irrformat.format(*args) + "\n")
+            if print_comments:
+                args = ["Daught.", "lambda(1/s)"]
+                for i in range(self.nsc):
+                    args.append("time_fact_" + str(i + 1))
+                args.append("comments")
+                outfile.write("C " + self._irrformat.format(*args) + "\n")
 
             # write schedules
             for schedule in self.irr_schedules:

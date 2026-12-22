@@ -62,6 +62,21 @@ class TestIrradiationFile:
         elif file == "irr_test2":
             self._assert_file2(irrfile)
 
+    def test_formatting_setter_and_no_comments(self, tmpdir):
+        with as_file(RESOURCES.joinpath("irr_test")) as inp:
+            irrfile = IrradiationFile.from_text(inp)
+        irrfile.formatting = [8, 10, 10, 9]
+        assert irrfile._irrformat.startswith("{:>8s}{:>10s}{:>10s}")
+
+        irrfile.write(tmpdir, print_comments=False)
+        with open(os.path.join(tmpdir, irrfile.name)) as f:
+            lines = f.readlines()
+        assert lines[0].startswith("nsc")
+        assert len(lines) == len(irrfile.irr_schedules) + 1
+        self._assert_file1(
+            IrradiationFile.from_text(os.path.join(tmpdir, irrfile.name))
+        )
+
     def test_from_irrad_schedules(self, tmpdir):
         pulses = [Pulse(10, 5), Pulse(50, 0)] * 2 + [Pulse(100, 10)]
         irr_scenario1 = IrradiationScenario(pulses, name="Scenario 1")
